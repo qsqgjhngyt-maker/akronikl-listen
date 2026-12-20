@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101e29">
+<meta name="description" content="Слушайте аудиокниги в браузере. Продолжайте с нужной главы и сохраняйте закладки на своём устройстве.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Akronikl">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; media-src 'self' blob:; connect-src 'self' blob:; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Akronikl · Аудиокниги</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="app.css">
+<script defer src="m4b.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<svg class="defs" aria-hidden="true" width="0" height="0"><defs>
+<symbol id="brand" viewBox="0 0 32 32"><path d="M4 13v5m4-8v10m4-16v18m4-12v8m4-12v15m4-11v9m4-6v4M2 21v2q9 1 14 5 5-4 14-5v-2"/></symbol>
+<symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+<symbol id="folder" viewBox="0 0 24 24"><path d="M2 17V5h8l2 3h8v3M2 19l3-8h17l-3 8Z"/></symbol>
+<symbol id="pin" viewBox="0 0 24 24"><path d="M5 21V3h14v18l-7-5Z"/></symbol>
+<symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 5v2"/></symbol>
+<symbol id="triangle" viewBox="0 0 24 24"><path d="M7 4 20 12 7 20Z" fill="currentColor"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14m8-14v14"/></symbol>
+<symbol id="next" viewBox="0 0 24 24"><path d="M5 5 15 12 5 19Z" fill="currentColor"/><path d="M19 5v14" stroke-width="2.5"/></symbol>
+<symbol id="turn" viewBox="0 0 32 32"><path d="M16 2l-4 4 4 4M12 6a12 12 0 1 1-7 6"/></symbol>
+</defs></svg>
+<main>
+<header>
+<div class="identity"><svg><use href="#brand"/></svg>AKRONIKL</div>
+<button id="install" class="outline"><svg><use href="#download"/></svg>Установить<span class="wide"> приложение</span></button>
+</header>
+<input hidden type="file" id="files" multiple accept="audio/*,.m4b,.m4a,.mp3,.wav,.ogg,.opus,.flac,.aac">
+<audio id="sound" preload="metadata"></audio>
+<section class="hero">
+<div class="art"><img src="cover.svg" alt="Закат над рекой и огни радиовышки"></div>
+<div class="content">
+<div id="empty">
+<div class="eyebrow">Личный аудиоплеер</div>
+<h1>Откройте<br>аудиокнигу</h1>
+<p>Выберите книгу целиком или несколько глав. Плеер запомнит, где вы остановились.</p>
+<button class="accent" id="pick"><svg><use href="#folder"/></svg>Выбрать книгу</button>
+<small>M4B · MP3 · M4A · WAV</small>
+</div>
+<div id="player" hidden>
+<div class="eyebrow" id="author"></div>
+<h1 id="book"></h1>
+<div id="caption"><span id="number"></span><span id="title"></span></div>
+<label class="scrub">
+<input type="range" id="seek" min="0" max="100" step=".1" value="0" aria-label="Время в главе">
+<span><time id="now">00:00</time><time id="total">00:00</time></span>
+</label>
+<div class="transport">
+<button id="previous" aria-label="Предыдущая глава"><svg class="flip"><use href="#next"/></svg></button>
+<button id="back" aria-label="Назад на 15 секунд" class="step"><svg><use href="#turn"/></svg>15</button>
+<button id="play" class="accent" aria-label="Воспроизвести"><svg><use href="#triangle"/></svg></button>
+<button id="forward" aria-label="Вперёд на 15 секунд" class="step"><svg class="flip"><use href="#turn"/></svg>15</button>
+<button id="following" aria-label="Следующая глава"><svg><use href="#next"/></svg></button>
+</div>
+<div class="actions">
+<select id="rate" aria-label="Скорость воспроизведения"><option value="0.75">0,75×</option><option value="0.9">0,9×</option><option value="1" selected>1×</option><option value="1.1">1,1×</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option><option value="1.75">1,75×</option><option value="2">2×</option></select>
+<button id="add"><svg><use href="#pin"/></svg>Закладка</button>
+<button id="save" hidden><svg><use href="#download"/></svg><span>Скачать</span></button>
+</div>
+</div>
+</div>
+</section>
+<div id="status" role="status" hidden></div>
+<section id="library" hidden>
+<nav>
+<button class="tab" id="chapters" aria-pressed="true">Главы <small></small></button>
+<button class="tab" id="marks" aria-pressed="false">Закладки <small></small></button>
+<button id="choose" aria-label="Выбрать другую книгу" title="Выбрать другую книгу"><svg><use href="#folder"/></svg><span class="wide">Открыть книгу</span></button>
+</nav>
+<div id="tracks"></div><div id="bookmarks" hidden></div>
+</section>
+<footer>
+<div id="privacy"><svg><use href="#lock"/></svg><span id="hint">Ваши файлы остаются на устройстве</span></div>
+<button id="original" hidden>Книга автора</button><button id="forget" hidden>Убрать с устройства</button>
+<button id="help">Как пользоваться</button>
+</footer>
+<noscript>Для прослушивания включите JavaScript в браузере.</noscript>
+</main>
+<dialog id="modal">
+<form method="dialog">
+<button value="cancel" aria-label="Закрыть" class="close">×</button>
+<h2 id="heading"></h2><div id="message"></div>
+<textarea id="memo" rows="3" placeholder="Заметка к закладке" aria-label="Заметка" hidden></textarea>
+<div id="dialogActions"><button class="outline" value="cancel" id="cancel">Отмена</button><button class="accent" value="yes" id="ok">Готово</button></div>
+</form>
+</dialog>
+</body>
+</html>

@@ -52,8 +52,11 @@ time{font-variant-numeric:tabular-nums;color:var(--muted);font-size:14px;white-s
 .flip{transform:scaleX(-1)}
 .step{font-size:12px;padding-top:10px;font-weight:600}
 .step svg{position:absolute;top:5px;width:35px;height:35px}
-.actions{justify-content:center;color:var(--muted);gap:18px}
-.actions button,select{font-size:14px;padding:5px}
+.actions{justify-content:center;flex-wrap:wrap;color:var(--muted);gap:4px 18px}
+.actions button,select{font-size:14px;padding:5px;white-space:nowrap}
+#repeat{border-radius:24px;padding-inline:12px}
+#repeat svg{width:23px;height:23px}
+#repeat[aria-pressed=true]{background:var(--gold);color:#172631}
 select{border:1px solid var(--line);border-radius:25px;min-height:36px;padding-inline:10px;color:var(--paper)}
 option{background:#18313f}
 #status{margin:0 auto 18px;color:var(--gold);font-size:15px;text-align:center}
@@ -106,6 +109,7 @@ textarea{display:block;margin-top:18px;width:100%;font-size:16px;border:1px soli
   #privacy{width:100%;justify-content:center;margin:0}
   dialog{padding:25px 20px}
 }
-@media(max-width:360px){#install{padding:7px 9px}.actions{gap:4px}.actions button{gap:4px}.transport button{width:39px}.tab{font-size:15px}nav{gap:12px}}
+@media(max-width:380px){.actions{gap:4px}.actions button{gap:4px}#repeat{padding-inline:7px}}
+@media(max-width:360px){#install{padding:7px 9px}.transport button{width:39px}.tab{font-size:15px}nav{gap:12px}}
 @media(max-height:550px) and (orientation:landscape){.hero{grid-template-columns:27% 1fr;gap:5%;padding:15px 0}.art{width:100%}header{padding:5px 0}.scrub{margin-top:8px}h1{font-size:28px;margin:5px 0}.transport{margin:0 auto}#play{height:54px;width:54px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

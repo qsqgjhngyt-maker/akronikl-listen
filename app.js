@@ -65,7 +65,7 @@ $('install').onclick = async () => {
     'В Chrome или Edge нажмите значок установки в адресной строке. Либо откройте меню браузера и выберите установку сайта как приложения.\n\nВ Safari на Mac выберите «Файл» → «Добавить в Dock».';
   dialog('Установить плеер', instructions);
 };
-$('help').onclick = () => dialog('Как слушать', 'Выберите файл M4B с оглавлением или несколько аудиофайлов. Отдельные главы пойдут по порядку имён файлов.\n\nПлеер запоминает место. Кнопки «15» перематывают запись. Нажмите «Закладка», чтобы сохранить момент и добавить заметку.\n\nФайлы с устройства и заметки хранятся в этом браузере. Очистка данных сайта может их удалить. Сохраните оригиналы отдельно.' + (published?.tracks.length ? '\n\nДля прослушивания книги автора без сети нажмите «Скачать» и дождитесь окончания загрузки.' : ''));
+$('help').onclick = () => dialog('Как слушать', 'Выберите файл M4B с оглавлением или несколько аудиофайлов. Отдельные главы пойдут по порядку имён файлов.\n\nНажмите «Повтор», чтобы слушать текущий трек или главу по кругу. Кнопка станет золотой. Нажмите ещё раз, чтобы выключить повтор.\n\nПлеер запоминает место. Кнопки «15» перематывают запись. Нажмите «Закладка», чтобы сохранить момент и добавить заметку.\n\nФайлы с устройства и заметки хранятся в этом браузере. Очистка данных сайта может их удалить. Сохраните оригиналы отдельно.' + (published?.tracks.length ? '\n\nДля прослушивания книги автора без сети нажмите «Скачать» и дождитесь окончания загрузки.' : ''));
 
 let registration;
 if ('serviceWorker' in navigator) {
@@ -94,6 +94,7 @@ function filesInBrowser(value) {
 }
 let published, localFiles, book, current = -1, key, marks = [], objectUrls = [];
 let changing = false, saving = false, rows = [], ready = false;
+let repeatOne = false, chapterTimer;
 const track = () => book?.tracks[current];
 const position = () => Math.max(0, audio.currentTime - (track()?.start || 0));
 const length = () => track()?.seconds || 0;
@@ -115,6 +116,7 @@ function refreshHint() {
 }
 function clearBook() {
   storePosition();
+  setRepeat(false);
   ready = false;
   pendingSeek = null;
   audio.pause();
@@ -272,8 +274,30 @@ function showTime(time) {
   seek.setAttribute('aria-valuetext', pretty(time) + ' из ' + $('total').textContent);
   seek.style.setProperty('--at', Math.min(100, time / (total || 1) * 100) + '%');
 }
+function setRepeat(enabled) {
+  repeatOne = enabled;
+  // One file per track can loop natively, even while the screen is locked.
+  audio.loop = enabled && !book?.continuous;
+  $('repeat').setAttribute('aria-pressed', String(enabled));
+  $('repeat').title = enabled ? 'Выключить повтор' : 'Включить повтор';
+  clearTimeout(chapterTimer);
+  if (enabled) syncContinuous();
+}
+$('repeat').onclick = () => setRepeat(!repeatOne);
 function syncContinuous() {
+  clearTimeout(chapterTimer);
   if (!book?.continuous || !ready || changing) return;
+  // Chapters in an M4B share a source. Check the boundary between timeupdate events.
+  if (repeatOne) {
+    const next = book.tracks[current + 1];
+    const remaining = next ? (next.start - audio.currentTime) / audio.playbackRate : Infinity;
+    if (remaining <= 0 || audio.currentTime < track().start - 0.05) {
+      audio.currentTime = track().start;
+    } else if (remaining < 1 && !audio.paused) {
+      chapterTimer = setTimeout(syncContinuous, Math.max(10, remaining * 1000));
+    }
+    return;
+  }
   let i = current;
   while (i > 0 && book.tracks[i].start > audio.currentTime) i--;
   while (i < rows.length - 1 && book.tracks[i+1].start <= audio.currentTime) i++;
@@ -300,7 +324,8 @@ audio.ontimeupdate = () => {
 };
 audio.onended = () => {
   if (!track()) return;
-  if (current + 1 < rows.length && !book.continuous) selectTrack(current + 1, 0, true);
+  if (repeatOne) selectTrack(current, 0, true);
+  else if (current + 1 < rows.length && !book.continuous) selectTrack(current + 1, 0, true);
   else { selectTrack(0, 0, false); message('Книга прослушана.'); }
 };
 function playing() {

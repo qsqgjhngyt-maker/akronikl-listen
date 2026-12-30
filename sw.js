@@ -1,7 +1,7 @@
 'use strict';
 
 // Change this key when publishing a new set of app files.
-const SHELL_VERSION = '14221077e919b9';
+const SHELL_VERSION = '17454f3d0cee1d';
 const SCOPE = self.registration.scope;
 const SHELL_PREFIX = 'akronikl-shell:' + encodeURIComponent(SCOPE) + ':';
 const SHELL = SHELL_PREFIX + SHELL_VERSION;

@@ -1,6 +1,6 @@
 {
   "id": "./",
-  "name": "Akronikl · Аудиокниги",
+  "name": "Akronikl · Аудиоплеер",
   "short_name": "Akronikl",
   "lang": "ru",
   "start_url": "./",
@@ -8,7 +8,7 @@
   "display": "standalone",
   "background_color": "#101e29",
   "theme_color": "#101e29",
-  "description": "Плеер аудиокниг с закладками, заметками и прослушиванием без сети.",
+  "description": "Музыка и аудиокниги без интернета. Повтор трека, случайный порядок, закладки и заметки.",
   "icons": [
     {
       "src": "icon-192.png",

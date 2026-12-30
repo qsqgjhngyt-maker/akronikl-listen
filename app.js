@@ -59,13 +59,20 @@ $('install').onclick = async () => {
     try { await prompt.prompt(); await prompt.userChoice; return; } catch {}
   }
   const instructions = isApple ?
-    'В Safari нажмите «Поделиться» и выберите «На экран Домой». Если есть переключатель «Открывать как веб-приложение», включите его. Нажмите «Добавить».\n\nОткройте плеер с домашнего экрана и выберите книгу в приложении.' :
+    'В Safari нажмите «Поделиться» и выберите «На экран Домой». Если есть переключатель «Открывать как веб-приложение», включите его. Нажмите «Добавить».\n\nОткройте плеер с домашнего экрана и выберите файлы в приложении.' :
     /android/i.test(navigator.userAgent) ?
     'Откройте страницу в Chrome. В меню ⋮ выберите «Добавить на главный экран», затем «Установить». Если доступен только ярлык, его тоже можно добавить.' :
     'В Chrome или Edge нажмите значок установки в адресной строке. Либо откройте меню браузера и выберите установку сайта как приложения.\n\nВ Safari на Mac выберите «Файл» → «Добавить в Dock».';
   dialog('Установить плеер', instructions);
 };
-$('help').onclick = () => dialog('Как слушать', 'Выберите файл M4B с оглавлением или несколько аудиофайлов. Отдельные главы пойдут по порядку имён файлов.\n\nНажмите «Повтор», чтобы слушать текущий трек или главу по кругу. Кнопка станет золотой. Нажмите ещё раз, чтобы выключить повтор.\n\nПлеер запоминает место. Кнопки «15» перематывают запись. Нажмите «Закладка», чтобы сохранить момент и добавить заметку.\n\nФайлы с устройства и заметки хранятся в этом браузере. Очистка данных сайта может их удалить. Сохраните оригиналы отдельно.' + (published?.tracks.length ? '\n\nДля прослушивания книги автора без сети нажмите «Скачать» и дождитесь окончания загрузки.' : ''));
+$('help').onclick = () => dialog('Как слушать', [
+  'Выберите музыку или аудиокнигу. Плеер упорядочит треки по именам файлов. Если в книге есть оглавление, вы увидите список глав.',
+  'Нажмите «Вперемешку», чтобы слушать треки или главы в случайном порядке. Когда прозвучит весь список, плеер перемешает его заново и продолжит без остановки. Нажмите ещё раз, чтобы вернуться к обычному порядку.',
+  '«Повтор» зацикливает текущий трек или главу. Если обе кнопки золотые, выключите «Повтор», чтобы продолжить в случайном порядке.',
+  'Плеер запоминает место. Кнопки «15» перематывают запись. Нажмите «Закладка», чтобы сохранить момент и добавить заметку.',
+  'Файлы с устройства и заметки хранятся в этом браузере. Очистка данных сайта может их удалить. Сохраните оригиналы отдельно.',
+  published?.tracks.length ? 'Для прослушивания книги автора без сети нажмите «Скачать» и дождитесь окончания загрузки.' : ''
+].filter(Boolean).join('\n\n'));
 
 let registration;
 if ('serviceWorker' in navigator) {
@@ -94,13 +101,14 @@ function filesInBrowser(value) {
 }
 let published, localFiles, book, current = -1, key, marks = [], objectUrls = [];
 let changing = false, saving = false, rows = [], ready = false;
-let repeatOne = false, chapterTimer;
+let repeatOne = false, shuffle = null, chapterTimer;
 const track = () => book?.tracks[current];
 const position = () => Math.max(0, audio.currentTime - (track()?.start || 0));
 const length = () => track()?.seconds || 0;
 const stem = file => file.name.replace(/\.[^.]+$/, '');
-const heading = i => 'Глава ' + (i + 1);
 const remote = () => book && book === published;
+const hasChapters = () => book?.continuous || remote();
+const heading = i => (hasChapters() ? 'Глава ' : 'Трек ') + (i + 1);
 function storePosition() {
   if (!ready || !track()) return;
   set('time:' + key, [current, position()]);
@@ -109,15 +117,16 @@ function refreshHint() {
   $('hint').textContent = remote() ? 'Место и закладки сохраняются здесь' :
     volatile ? 'Копия не сохранилась. При следующем запуске выберите файл снова.' : 'Ваши файлы остаются на устройстве';
   $('forget').hidden = !book;
-  $('forget').textContent = remote() ? 'Удалить загрузку' : 'Убрать книгу';
+  $('forget').textContent = remote() ? 'Удалить загрузку' : 'Убрать из плеера';
   $('original').hidden = remote() ? !localFiles : !published?.tracks.length;
-  $('original').textContent = remote() ? 'Моя книга' : 'Книга автора';
+  $('original').textContent = remote() ? 'Мои файлы' : 'Книга автора';
   $('save').hidden = !remote();
 }
 function clearBook() {
   storePosition();
-  setRepeat(false);
   ready = false;
+  shuffle = null;
+  setRepeat(false);
   pendingSeek = null;
   audio.pause();
   audio.removeAttribute('src');
@@ -128,7 +137,7 @@ function clearBook() {
   current = -1;
   $('player').hidden = $('library').hidden = true;
   $('empty').hidden = false;
-  document.title = 'Akronikl · Аудиокниги';
+  document.title = 'Akronikl · Аудиоплеер';
   if ('mediaSession' in navigator) navigator.mediaSession.metadata = null;
   refreshHint();
 }
@@ -141,7 +150,7 @@ function localBook(files) {
   });
   return {
     artist: 'На устройстве',
-    title: files.length === 1 ? stem(files[0]).replace(/\s*[–—-]\s*главы\s+\d+.*$/i, '') : 'Моя аудиокнига',
+    title: files.length === 1 ? stem(files[0]).replace(/\s*[–—-]\s*главы\s+\d+.*$/i, '') : 'Мой плейлист',
     tracks:list,
     id: 'files:' + JSON.stringify(files.map(f => [f.name, f.size, f.lastModified]))
   };
@@ -156,13 +165,13 @@ async function useFiles(files, persist) {
   if (chapters.length) {
     const src = source.tracks[0].src;
     source.tracks = chapters.map(({title,start},i) => ({
-      src, start, title:title.replace(/^\d+\s*[-–—.]\s*/, '') || heading(i), seconds:chapters[i+1] ? chapters[i+1].start - start : 0
+      src, start, title:title.replace(/^\d+\s*[-–—.]\s*/, '') || 'Глава ' + (i+1), seconds:chapters[i+1] ? chapters[i+1].start - start : 0
     }));
     source.continuous = true;
   }
   show(source);
   if (persist) {
-    message('Сохраняем книгу на устройстве…');
+    message('Сохраняем аудио на устройстве…');
     try {
       await filesInBrowser(files);
       set('unsaved',false);
@@ -180,7 +189,7 @@ $('files').onchange = async e => {
   e.target.value = '';
   if (!files.length) return message('Выберите звуковой файл.');
   files.sort((a,b) => a.name.localeCompare(b.name, 'ru', {numeric:true}));
-  try { await useFiles(files, true); } catch { message('Не удалось открыть книгу. Проверьте формат записи.'); }
+  try { await useFiles(files, true); } catch { message('Не удалось открыть аудио. Проверьте формат записи.'); }
 };
 $('original').onclick = () => {
   if (remote()) useFiles(localFiles, false);
@@ -188,7 +197,7 @@ $('original').onclick = () => {
 };
 $('forget').onclick = () => {
   const author = remote();
-  dialog(author ? 'Удалить загрузку?' : 'Убрать книгу?', 'Будет удалена только копия из плеера. Исходные файлы и закладки сохранятся.', 'Удалить', async () => {
+  dialog(author ? 'Удалить загрузку?' : 'Убрать из плеера?', 'Плеер удалит только локальные копии. Исходные файлы и закладки сохранятся.', 'Удалить', async () => {
     try {
       if (author) {
         const cache = await caches.open(AUDIO);
@@ -217,15 +226,22 @@ function show(source) {
   $('author').textContent = book.artist;
   document.title = book.title + ' · Akronikl';
   $('book').textContent = book.title;
+  const chapters = hasChapters();
+  $('listLabel').textContent = chapters ? 'Главы' : 'Треки';
+  $('previous').setAttribute('aria-label', chapters ? 'Предыдущая глава' : 'Предыдущий трек');
+  $('following').setAttribute('aria-label', chapters ? 'Следующая глава' : 'Следующий трек');
+  $('seek').setAttribute('aria-label', chapters ? 'Время в главе' : 'Время в треке');
   $('tracks').replaceChildren();
   rows = book.tracks.map((t,i) => {
     const row = element('button', null, 'track');
     row.append(element('span', pad(i + 1), 'index'), element('span', t.title), element('time', t.seconds ? pretty(Math.round(t.seconds)) : ''));
-    row.onclick = () => selectTrack(i, 0, true);
+    row.onclick = () => chooseTrack(i);
     $('tracks').append(row);
     return row;
   });
   $('chapters').querySelector('small').textContent = rows.length;
+  $('shuffle').hidden = rows.length < 2;
+  setShuffle(false);
   marks = get('marks:' + key, []);
   renderMarks();
   displayMarks(false);
@@ -233,6 +249,58 @@ function show(source) {
   const [index, offset] = get('time:' + key, [0,0]);
   selectTrack(book.tracks[index] ? index : 0, offset, false);
   if (remote()) downloadState();
+}
+// Only shuffle playback indices. Rows, saved positions and bookmarks keep their original indices.
+function shuffledRest(first) {
+  const order = rows.map((_, i) => i).filter(i => i !== first);
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return order;
+}
+function setShuffle(enabled) {
+  shuffle = enabled && rows.length > 1 ? {history:[], queue:shuffledRest(current)} : null;
+  $('shuffle').setAttribute('aria-pressed', String(!!shuffle));
+  $('shuffle').title = shuffle ? 'Вернуть обычный порядок' : 'Включить случайный порядок';
+  updateNavigation();
+  if (book.continuous && ready) syncContinuous();
+}
+$('shuffle').onclick = () => setShuffle(!shuffle);
+function updateNavigation() {
+  $('previous').disabled = shuffle ? !shuffle.history.length : current === 0;
+  $('following').disabled = !shuffle && current === rows.length - 1;
+}
+function previousTrack() {
+  if (!shuffle) return selectTrack(current - 1, 0, true);
+  if (!shuffle.history.length) return;
+  shuffle.queue.push(current);
+  selectTrack(shuffle.history.pop(), 0, true);
+}
+function nextTrack(play = true) {
+  if (!shuffle) return selectTrack(current + 1, 0, play);
+  // Backtracking across rounds and then jumping to a row can leave adjacent duplicates.
+  const {queue} = shuffle;
+  while (queue[queue.length - 1] === current) queue.pop();
+  // At a round boundary, pick any track except the one that just finished.
+  const next = queue[queue.length - 1] ?? (current + 1 + Math.floor(Math.random() * (rows.length - 1))) % rows.length;
+  chooseTrack(next, 0, play);
+}
+function chooseTrack(i, offset = 0, play = true) {
+  if (!book?.tracks[i]) return;
+  if (shuffle && i !== current) {
+    // Keep a full pass of history, even across reshuffles, without growing forever.
+    const {history, queue} = shuffle;
+    if (history.length === rows.length) history.shift();
+    history.push(current);
+    if (!queue.length) shuffle.queue = shuffledRest(i);
+    else {
+      // A row or bookmark can bring a pending track forward.
+      const pending = queue.lastIndexOf(i);
+      if (pending !== -1) queue.splice(pending, 1);
+    }
+  }
+  selectTrack(i, offset, play);
 }
 function selectTrack(i, offset = 0, play = false) {
   const t = book?.tracks[i];
@@ -253,8 +321,7 @@ function paintTrack(i) {
   current = i;
   $('number').textContent = heading(i);
   $('title').textContent = book.tracks.length > 1 ? track().title : '';
-  $('previous').disabled = i === 0;
-  $('following').disabled = i === rows.length - 1;
+  updateNavigation();
   rows.forEach((row, index) => row.setAttribute('aria-current', String(index === i)));
   if ('mediaSession' in navigator && window.MediaMetadata) {
     navigator.mediaSession.metadata = new MediaMetadata({
@@ -281,17 +348,19 @@ function setRepeat(enabled) {
   $('repeat').setAttribute('aria-pressed', String(enabled));
   $('repeat').title = enabled ? 'Выключить повтор' : 'Включить повтор';
   clearTimeout(chapterTimer);
-  if (enabled) syncContinuous();
+  if (enabled || shuffle) syncContinuous();
 }
 $('repeat').onclick = () => setRepeat(!repeatOne);
 function syncContinuous() {
   clearTimeout(chapterTimer);
   if (!book?.continuous || !ready || changing) return;
   // Chapters in an M4B share a source. Check the boundary between timeupdate events.
-  if (repeatOne) {
+  if (repeatOne || shuffle) {
     const next = book.tracks[current + 1];
     const remaining = next ? (next.start - audio.currentTime) / audio.playbackRate : Infinity;
-    if (remaining <= 0 || audio.currentTime < track().start - 0.05) {
+    if (remaining <= 0 && !repeatOne) {
+      if (!audio.ended) finishTrack(!audio.paused);
+    } else if (remaining <= 0 || audio.currentTime < track().start - 0.05) {
       audio.currentTime = track().start;
     } else if (remaining < 1 && !audio.paused) {
       chapterTimer = setTimeout(syncContinuous, Math.max(10, remaining * 1000));
@@ -322,12 +391,14 @@ audio.ontimeupdate = () => {
   showTime(position());
   if (Date.now() - lastSaved > 2200) { storePosition(); lastSaved = Date.now(); }
 };
-audio.onended = () => {
+function finishTrack(play) {
   if (!track()) return;
-  if (repeatOne) selectTrack(current, 0, true);
-  else if (current + 1 < rows.length && !book.continuous) selectTrack(current + 1, 0, true);
-  else { selectTrack(0, 0, false); message('Книга прослушана.'); }
-};
+  if (repeatOne) return selectTrack(current, 0, play);
+  if (shuffle || (!book.continuous && current + 1 < rows.length)) return nextTrack(play);
+  selectTrack(0, 0, false);
+  message(hasChapters() ? 'Книга прослушана.' : 'Воспроизведение завершено.');
+}
+audio.onended = () => finishTrack(true);
 function playing() {
   $('play').firstChild.firstChild.setAttribute('href', audio.paused ? '#triangle' : '#pause');
   $('play').setAttribute('aria-label', audio.paused ? 'Воспроизвести' : 'Пауза');
@@ -347,8 +418,8 @@ async function startAudio() {
   catch (e) { if (e.name !== 'AbortError' && !audio.error) message('Нажмите кнопку воспроизведения ещё раз.'); }
 }
 $('play').onclick = () => audio.paused ? startAudio() : audio.pause();
-$('previous').onclick = () => selectTrack(current - 1, 0, true);
-$('following').onclick = () => selectTrack(current + 1, 0, true);
+$('previous').onclick = previousTrack;
+$('following').onclick = () => nextTrack();
 function jump(dt) {
   if (!ready) return;
   audio.currentTime = Math.max(0, Math.min(audio.duration, audio.currentTime + dt));
@@ -401,7 +472,7 @@ function renderMarks() {
     const row = element('div', null, 'mark');
     const go = element('button');
     go.append(element('time', heading(index) + ' · ' + pretty(time)), element('span', note || book.tracks[index]?.title));
-    go.onclick = () => selectTrack(index, time, true);
+    go.onclick = () => chooseTrack(index, time);
     const remove = element('button', 'Удалить');
     remove.onclick = () => dialog('Удалить закладку?', note || pretty(time), 'Удалить', () => {
       marks.splice(i,1);
@@ -478,10 +549,10 @@ async function init() {
   ]);
   published = catalog;
   if (book) { refreshHint(); return; }
-  if (get('unsaved', false)) { message('Предыдущая книга не сохранилась. Выберите файл ещё раз.'); return; }
+  if (get('unsaved', false)) { message('Аудио не сохранилось. Выберите файлы ещё раз.'); return; }
   localFiles = local;
   if (local?.length && (!catalog.tracks.length || get('mode') === 'local')) {
-    try { await useFiles(local, false); return; } catch { message('Выберите книгу ещё раз.'); }
+    try { await useFiles(local, false); return; } catch { message('Выберите файлы ещё раз.'); }
   }
   if (catalog.tracks.length) show(catalog);
 }

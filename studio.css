@@ -94,7 +94,27 @@ body:has(#mini:not([hidden])) main{padding-bottom:calc(104px + env(safe-area-ins
 .mixRow output{min-width:45px;text-align:right;font-size:13px;color:var(--gold)}
 #panRow{padding-right:0}
 #pan{margin-left:21px}
-.motionRow{margin:7px 0 10px;padding-top:4px;border-top:1px solid var(--line)}
+.guardSetting{border-top:1px solid var(--line);margin-top:6px;padding-bottom:7px}
+.guardSetting>div,.guardKicker{display:flex;align-items:center;gap:9px;font-size:14px}
+.guardSetting svg,.guardKicker svg{color:var(--gold)}
+#guardSwitch{margin-left:auto;flex:none}
+#guardHint{font-size:13px;line-height:1.36;margin:-2px 0 0;color:#beccd4}
+#guardDialog{background:linear-gradient(150deg,#1d3c4d,#102432 78%);max-height:93svh;overscroll-behavior:contain}
+.guardKicker{color:var(--gold);font-weight:600}
+.guardKicker svg{width:23px;height:23px}
+#guardTitle{margin:14px 0}
+#guardDialog p{line-height:1.45;margin:8px 0;color:#d1e0e7;font-size:15px}
+#guardDialog #guardReason{color:var(--paper)}
+.guardActions{display:flex;flex-wrap:wrap;gap:10px;margin-top:23px}
+.guardActions button{flex:1 0 auto;padding-inline:14px}
+.guardActions svg{width:16px;height:16px}
+@media(max-width:430px){.guardActions{flex-direction:column}}
+@media(max-height:420px){
+  #guardDialog{padding:16px 20px}
+  #guardTitle{margin:8px 0;font-size:26px}
+  .guardActions{margin-top:14px}
+}
+.motionRow{margin:0 0 10px;padding-top:4px;border-top:1px solid var(--line)}
 #resetMix{color:var(--muted);font-size:14px}
 @media(max-width:680px){
   .hero{gap:15px}

@@ -1,14 +1,14 @@
 'use strict';
 
 // Change this key when publishing a new set of app files.
-const SHELL_VERSION = '4874de444d14cf';
+const SHELL_VERSION = '2a6374281bb8e8';
 const SCOPE = self.registration.scope;
 const SHELL_PREFIX = 'akronikl-shell:' + encodeURIComponent(SCOPE) + ':';
 const SHELL = SHELL_PREFIX + SHELL_VERSION;
 const AUDIO = 'akronikl-audio-v1';
 const files = [
   './', 'index.html', 'app.js', 'playlist-store.js', 'm4b.js', 'app.css', 'studio.css',
-  'sound.js', 'sleeve.js', 'scenes.js', 'light.js', 'cinema.js', 'cinema.css', 'manifest.webmanifest',
+  'sound.js', 'headphones.js', 'sleeve.js', 'scenes.js', 'light.js', 'cinema.js', 'cinema.css', 'manifest.webmanifest',
   'dusk.webp', 'fjord.webp', 'cosmos.webp', 'walnut.webp',
   'icon-192.png', 'icon-512.png', 'cover.svg', 'library.json', 'apple-touch-icon.png'
 ];

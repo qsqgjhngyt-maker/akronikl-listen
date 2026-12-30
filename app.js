@@ -66,6 +66,8 @@ $('install').onclick = async () => {
   dialog('Установить плеер', instructions);
 };
 $('help').onclick = () => dialog('Как слушать', [
+  'Защита наушников включена по умолчанию для всех плейлистов. Настройка находится в меню «Звук». Если браузер сообщит о смене устройства или система прервёт звук, плеер остановится. Выберите в системе наушники, колонку или динамик телефона и нажмите «Продолжить». Защита останется включённой. Если вы оставили трек на паузе, нажмите на замок для повторной проверки.',
+  'Браузер может пропустить отключение Bluetooth. Если телефон запоминает громкость динамика отдельно, перед подключением наушников выставьте громкость мультимедиа на телефоне на ноль.',
   'Кнопка с четырьмя уголками разворачивает обложку на весь экран. Коснитесь картинки, чтобы показать или скрыть кнопки. Сверху можно сменить сцену, открыть звук или свернуть плеер. Чтобы выйти, можно также провести вниз.',
   'При воспроизведении на весь экран плеер старается не давать экрану гаснуть. Чтобы сэкономить заряд, сверните обложку. Если браузер оставляет адресную строку, откройте плеер с домашнего экрана.',
   'Коснитесь обложки, чтобы сменить сцену. Проведите по ней влево или вправо, чтобы перейти к другой записи. «Спектр» реагирует на звук, а «Винил» показывает обложку из файла, если она есть.',
@@ -133,7 +135,7 @@ function clearBook() {
   shuffle = null;
   setRepeat(false);
   pendingSeek = null;
-  audio.pause();
+  headphones.pause();
   audio.removeAttribute('src');
   audio.load();
   objectUrls.forEach(url => URL.revokeObjectURL(url));
@@ -370,7 +372,7 @@ async function removeTrack(t) {
     ready = false;
     changing = false;
     preview.clear();
-    audio.pause();
+    headphones.pause();
   }
   playlists[playlists.indexOf(list)] = book.list = next;
   book.tracks.splice(index,1);
@@ -639,7 +641,7 @@ function selectTrack(i, offset = 0, play = false) {
   if (!t) return;
   ready = false;
   const same = audio.getAttribute('src') === t.src && !audio.error;
-  if (!same) { preview.clear(); audio.pause(); audio.src = t.src; }
+  if (!same) { preview.clear(); headphones.pause(); audio.src = t.src; }
   paintTrack(i);
   const target = (t.start || 0) + Math.max(0, offset);
   pendingSeek = same && audio.readyState >= 1 ? null : target;
@@ -695,7 +697,7 @@ function setRepeat(enabled) {
 if ($('repeat')) $('repeat').onclick = () => setRepeat(!repeatOne);
 function syncContinuous() {
   clearTimeout(chapterTimer);
-  if (!track()?.chapter || !ready || changing) return;
+  if (headphones.held || !track()?.chapter || !ready || changing) return;
   // Chapters in an M4B share a source. Check the boundary between timeupdate events.
   if (repeatOne || shuffle || book.list?.skipped?.[track().fileIndex]) {
     const remaining = track().end ? (track().end - audio.currentTime) / audio.playbackRate : Infinity;
@@ -735,18 +737,19 @@ audio.ontimeupdate = () => {
   if (Date.now() - lastSaved > 2200) { storePosition(); lastSaved = Date.now(); }
 };
 function finishTrack(play) {
-  if (!track()) return;
+  if (headphones.held || !track()) return;
   if (repeatOne) return selectTrack(current, 0, play);
   if (shuffle || current + 1 < rows.length) return nextTrack(play);
-  audio.pause();
+  headphones.pause();
   selectTrack(0, 0, false);
   message(hasChapters() ? 'Книга прослушана.' : 'Воспроизведение завершено.');
 }
 audio.onended = () => finishTrack(true);
 function playing() {
+  const held = headphones.held;
   for (const id of ['play','miniPlay']) {
-    $(id).querySelector('use').setAttribute('href', audio.paused ? '#triangle' : '#pause');
-    $(id).setAttribute('aria-label', audio.paused ? 'Воспроизвести' : 'Пауза');
+    $(id).querySelector('use').setAttribute('href', held ? '#lock' : audio.paused ? '#triangle' : '#pause');
+    $(id).setAttribute('aria-label', held ? 'Проверить вывод звука' : audio.paused ? 'Воспроизвести' : 'Пауза');
   }
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = audio.paused ? 'paused' : 'playing';
 }
@@ -760,12 +763,13 @@ audio.onerror = () => {
 };
 async function startAudio() {
   if (!track()) return;
-  if (audio.error && track()) { selectTrack(current, position(), false); }
+  if (audio.error && !headphones.held) selectTrack(current, position(), false);
+  if (!headphones.begin()) return;
   studio.activate(cover.liveSpectrum);
   try { await audio.play(); if (!saving && ready) message(); }
   catch (e) { if (e.name !== 'AbortError' && !audio.error) message('Нажмите кнопку воспроизведения ещё раз.'); }
 }
-$('play').onclick = () => audio.paused ? startAudio() : audio.pause();
+$('play').onclick = () => audio.paused ? startAudio() : headphones.pause();
 $('previous').onclick = previousTrack;
 $('following').onclick = () => nextTrack();
 function jump(dt) {
@@ -793,12 +797,16 @@ document.addEventListener('keydown', e => {
 });
 if ('mediaSession' in navigator) {
   const commands = {
-    play:startAudio, pause:() => audio.pause(), previoustrack:() => $('previous').click(),
+    play:startAudio, pause:() => headphones.pause(), previoustrack:() => $('previous').click(),
     nexttrack:() => $('following').click(), seekforward:() => jump(15), seekbackward:() => jump(-15),
     seekto:e => { if (Number.isFinite(e.seekTime)) audio.currentTime = e.seekTime; }
   };
   for (const [action, handler] of Object.entries(commands)) {
-    try { navigator.mediaSession.setActionHandler(action, handler); } catch {}
+    try {
+      navigator.mediaSession.setActionHandler(action, details => {
+        if (headphones && !headphones.held) return handler(details);
+      });
+    } catch {}
   }
 }
 
@@ -904,13 +912,14 @@ async function init() {
     show(catalog);
   }
 }
-let studio, cover, preview, cinema;
+let studio, cover, preview, cinema, headphones;
 function boot() {
   // A service worker can change between navigation and loading scripts.
   // Retry a mismatched shell once, before opening a playlist or playing audio.
   const retryKey = prefix + 'shell-retry';
-  if (!$('cinema') || typeof CinemaMode !== 'function' || typeof LightField !== 'function' ||
-      !$('mixer') || typeof PlayerSound !== 'function' || typeof LivingCover !== 'function' ||
+  if (!$('guardSwitch') || typeof HeadphoneGuard !== 'function' ||
+      !$('cinema') || typeof CinemaMode !== 'function' || typeof LightField !== 'function' ||
+      !$('mixer') || typeof PlayerSound !== 'function' || !PlayerSound.prototype.silence || typeof LivingCover !== 'function' ||
       typeof Vinyl !== 'function' || typeof PlaylistStore !== 'function') {
     try {
       if (!sessionStorage.getItem(retryKey)) {
@@ -927,6 +936,13 @@ function boot() {
   store = new PlaylistStore(namespace);
   bindLists();
   studio = new PlayerSound(audio,get,set);
+  headphones = new HeadphoneGuard(audio,studio,() => {
+    clearTimeout(chapterTimer);
+    storePosition();
+    playing();
+    cinema.show();
+  },() => { playing(); startAudio(); });
+  if (headphones.held) playing();
   cover = new LivingCover(audio,studio,get,set);
   cinema = new CinemaMode(cover,audio,track);
   preview = new SeekPreview();

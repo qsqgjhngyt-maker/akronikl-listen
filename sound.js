@@ -134,8 +134,13 @@ class PlayerSound {
         this.analyser.fftSize = 2048;
         this.analyser.smoothingTimeConstant = .78;
         this.bins = new Uint8Array(this.analyser.frequencyBinCount);
-        const chain = [...this.filters, this.pan, this.master, this.analyser, ctx.destination].filter(Boolean);
+        // Separate from the volume control so that a preset or a pending gain
+        // ramp cannot turn sound back on during a headphone interruption.
+        this.outputGate = ctx.createGain();
+        this.outputGate.gain.value = this.silenced ? 0 : 1;
+        const chain = [...this.filters, this.pan, this.master, this.analyser, this.outputGate, ctx.destination].filter(Boolean);
         for (let i=1; i<chain.length; i++) chain[i-1].connect(chain[i]);
+        this.onContext?.(ctx);
         this.apply(true);
       }
       const ctx = this.context;
@@ -147,6 +152,10 @@ class PlayerSound {
       if (ctx.state === 'running') connect();
       else ctx.resume().then(connect).catch(()=>this.unavailable());
     } catch { this.unavailable(); }
+  }
+  silence(value) {
+    this.silenced = value;
+    if (this.outputGate) this.outputGate.gain.value = value ? 0 : 1;
   }
   apply(immediate = false) {
     if (!this.master || this.failed) return;

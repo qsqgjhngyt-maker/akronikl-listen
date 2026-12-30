@@ -19,6 +19,7 @@
 <script defer src="m4b.js"></script>
 <script defer src="playlist-store.js"></script>
 <script defer src="sound.js"></script>
+<script defer src="headphones.js"></script>
 <script defer src="sleeve.js"></script>
 <script defer src="light.js"></script>
 <script defer src="scenes.js"></script>
@@ -39,6 +40,7 @@
 <symbol id="shrink" viewBox="0 0 24 24"><path d="M4 9h5V4m6 0v5h5M4 15h5v5m6 0v-5h5"/></symbol>
 <symbol id="scenery" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="4"/><circle cx="15.5" cy="9" r="1.5"/><path d="m3 17 5.4-6 6.9 8m-2.5-3 3.1-3 5 5"/></symbol>
 <symbol id="speaker" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zm13 0q3 3 0 6m3-9q6 6 0 12"/></symbol>
+<symbol id="headphones" viewBox="0 0 24 24"><path d="M3 15v-3a9 9 0 0 1 18 0v3"/><rect x="3" y="12" width="5" height="9" rx="2"/><rect x="16" y="12" width="5" height="9" rx="2"/></symbol>
 <symbol id="edit" viewBox="0 0 24 24"><path d="M4 16 16.5 3.5a2.8 2.8 0 0 1 4 4L8 20l-5 1Z M14 6l4 4"/></symbol>
 <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
 <symbol id="pin" viewBox="0 0 24 24"><path d="M5 21V3h14v18l-7-5Z"/></symbol>
@@ -166,8 +168,23 @@
 </div>
 <label class="mixRow"><svg aria-hidden="true"><use href="#speaker"/></svg>Громкость<input type="range" id="volume" aria-label="Громкость" min="0" max="100" value="100"><output id="level"></output></label>
 <label class="mixRow" id="panRow"><span class="panIcon" aria-hidden="true">◐</span>Баланс<input type="range" id="pan" aria-label="Баланс" min="-100" max="100" value="0"><output id="stereo"></output></label>
+<div class="guardSetting">
+<div><svg aria-hidden="true"><use href="#headphones"/></svg><span id="guardLabel">Защита наушников</span>
+<button id="guardSwitch" role="switch" aria-checked="true" aria-labelledby="guardLabel" aria-describedby="guardHint"><span></span></button></div>
+<p id="guardHint">Пауза при смене устройства. Браузер может пропустить отключение наушников.</p>
+</div>
 <div class="motionRow"><span>Живая обложка</span><button id="motion" aria-label="Живая обложка" role="switch" aria-checked="true"><span></span></button></div>
 <div class="mixActions"><button id="resetMix">Сбросить звук</button><button class="accent" id="doneMix">Готово</button></div>
+</dialog>
+<dialog id="guardDialog" role="alertdialog" aria-labelledby="guardTitle" aria-describedby="guardReason guardAdvice">
+<div class="guardKicker"><svg aria-hidden="true"><use href="#headphones"/></svg>Защита наушников</div>
+<h2 id="guardTitle">Звук на паузе</h2>
+<p id="guardReason"></p>
+<p id="guardAdvice">Звук может пойти через динамик. Проверьте, что в системе выбрано нужное устройство — наушники, колонка или динамик телефона.</p>
+<div class="guardActions">
+<button class="outline" id="guardStay" autofocus>Оставить на паузе</button>
+<button class="accent" id="guardResume"><svg aria-hidden="true"><use href="#triangle"/></svg>Продолжить</button>
+</div>
 </dialog>
 <dialog id="playlists" aria-labelledby="listsHeading">
 <button class="close" id="closeLists" aria-label="Закрыть">×</button>

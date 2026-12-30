@@ -62,7 +62,7 @@ class CinemaMode {
     };
     document.addEventListener('fullscreenchange',synchronize);
     document.addEventListener('webkitfullscreenchange',synchronize);
-    for(const id of ['mixer','modal']) $(id).addEventListener('close',()=>this.show());
+    for(const id of ['mixer','modal','guardDialog']) $(id)?.addEventListener('close',()=>this.show());
     for(const e of ['playing','pause','ended','error','emptied']) audio.addEventListener(e,()=>this.stayAwake());
     document.addEventListener('visibilitychange',()=>this.stayAwake());
     window.addEventListener('pagehide',()=>{if (this.active) this.exit(false);});

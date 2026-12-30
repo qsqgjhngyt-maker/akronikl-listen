@@ -21,6 +21,8 @@ button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-vis
 .accent,.outline{min-height:46px;border-radius:40px;padding:10px 22px;font-weight:500}
 .accent{background:var(--gold);color:#172631;font-weight:600}
 .outline{border:1px solid #5b727d}
+#lists{margin-left:auto;gap:8px;padding:5px 12px;color:var(--paper)}
+#lists svg{width:23px;height:23px;color:var(--gold)}
 #install{gap:0;font-size:14px}
 #install svg{margin-right:9px;width:17px;height:17px}
 #install span{white-space:pre}
@@ -64,7 +66,7 @@ nav{gap:24px;border-bottom:1px solid var(--line)}
 .tab{font-size:19px;min-height:56px;color:var(--muted);padding:0;border-bottom:2px solid transparent}
 .tab small{font-size:13px}
 .tab[aria-pressed=true]{color:var(--gold);border-color:currentColor}
-#choose{margin-left:auto;color:var(--muted)}
+#choose{margin-left:auto;color:var(--muted);min-width:44px}
 .track,.mark{width:100%;padding:17px 12px;gap:18px;justify-content:flex-start;text-align:left;font-size:17px;border-bottom:1px solid #ffffff14;overflow-wrap:anywhere}
 .track[aria-current=true]{color:var(--gold);background:linear-gradient(90deg,#edbe8014,transparent)}
 .track .index{color:var(--muted);width:25px;font-size:14px;flex:none;letter-spacing:.05em}
@@ -86,6 +88,28 @@ dialog h2{font-size:30px;margin:0 20px 20px 0}
 #message{line-height:1.55;white-space:pre-line;overflow-wrap:anywhere;color:#d2e0e4}
 #dialogActions{justify-content:flex-end;margin-top:25px}
 textarea{display:block;margin-top:18px;width:100%;font-size:16px;border:1px solid #587380;border-radius:10px;resize:vertical;padding:12px}
+#playlists{width:min(92%,470px);max-height:88svh;overscroll-behavior:contain}
+#playlists h2{margin-bottom:24px}
+#newList,#selectFiles{width:100%;font-size:15px}
+#listEntries{margin-top:15px}
+.listEntry{display:flex;align-items:center;gap:5px;padding:5px 0;border-bottom:1px solid var(--line)}
+.listEntry:last-child{border-bottom:none}
+.openList{flex:1;min-width:0;justify-content:flex-start;text-align:left;gap:14px;padding:10px 5px}
+.openList>span{min-width:0;display:flex;flex-direction:column;overflow-wrap:anywhere;font-size:17px}
+.openList small{color:var(--muted);font-size:13px;margin-top:2px}
+.openList svg{width:24px;height:24px;color:var(--muted)}
+.openList[aria-current=true],.openList[aria-current=true] svg{color:var(--gold)}
+.editList{min-width:44px;min-height:44px;color:var(--muted);border-radius:50%}
+.editList svg{width:18px;height:18px}
+#listEditor label{display:block;color:var(--muted);font-size:14px;margin-bottom:6px}
+#listName{font:inherit;color:inherit;background:#0f202b;border:1px solid #587380;border-radius:10px;padding:11px 13px;width:100%}
+#listName::placeholder{color:var(--muted)}
+#newFiles{margin-top:16px}
+#selection,#listMessage{font-size:14px;overflow-wrap:anywhere;color:var(--muted);margin-top:10px}
+#selection:empty,#listEntries:empty{display:none}
+#listMessage{color:var(--gold)}
+.editorActions{display:flex;justify-content:space-between;gap:10px;margin-top:24px}
+#deleteList{display:block;margin:18px auto 0;color:#f4b2a7}
 @media(hover:hover){button:enabled:hover:not(.accent){color:var(--gold)}.outline:hover,.track:hover{background:#ffffff08}.accent:hover:enabled{background:#ffdaa5}}
 @media(max-width:860px){.hero{grid-template-columns:37% 1fr;gap:6%}.actions{gap:10px}main{width:91%}.wide{display:none}}
 @media(max-width:680px){
@@ -108,6 +132,19 @@ textarea{display:block;margin-top:18px;width:100%;font-size:16px;border:1px soli
   footer{justify-content:center;gap:3px 12px;font-size:13px;text-align:center}
   #privacy{width:100%;justify-content:center;margin:0}
   dialog{padding:25px 20px}
+}
+@media(max-width:520px){
+  header{gap:6px}
+  #lists{font-size:14px;gap:5px;padding:4px}
+  #install{width:40px;min-height:40px;padding:0}
+  #install .installLabel{display:none}
+  #install svg{margin:0}
+}
+@media(max-width:360px){
+  header{gap:4px}
+  .identity{font-size:11px;letter-spacing:.13em}
+  #lists{font-size:13px}
+  .editorActions button{padding-inline:16px}
 }
 @media(max-width:380px){.actions{gap:4px}.actions button{gap:4px}.actions button[aria-pressed]{padding-inline:7px}}
 @container (max-width:475px){

@@ -1,13 +1,13 @@
 'use strict';
 
 // Change this key when publishing a new set of app files.
-const SHELL_VERSION = '17454f3d0cee1d';
+const SHELL_VERSION = 'f213f5d9f63209';
 const SCOPE = self.registration.scope;
 const SHELL_PREFIX = 'akronikl-shell:' + encodeURIComponent(SCOPE) + ':';
 const SHELL = SHELL_PREFIX + SHELL_VERSION;
 const AUDIO = 'akronikl-audio-v1';
 const files = [
-  './', 'index.html', 'app.js', 'm4b.js', 'app.css', 'manifest.webmanifest',
+  './', 'index.html', 'app.js', 'playlist-store.js', 'm4b.js', 'app.css', 'manifest.webmanifest',
   'icon-192.png', 'icon-512.png', 'cover.svg', 'library.json', 'apple-touch-icon.png'
 ];
 const assets = new Map(files.map(file => {

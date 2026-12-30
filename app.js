@@ -66,8 +66,11 @@ $('install').onclick = async () => {
   dialog('Установить плеер', instructions);
 };
 $('help').onclick = () => dialog('Как слушать', [
+  'Коснитесь обложки, чтобы сменить сцену. Проведите по ней влево или вправо, чтобы перейти к другой записи. «Спектр» реагирует на звук, а «Винил» показывает обложку из файла, если она есть.',
+  'Потяните ползунок по звуковой волне или шкале времени, чтобы перемотать запись. Пролистайте длинный список вниз — внизу останутся кнопки плеера. Нажмите на название трека, чтобы вернуться наверх.',
+  'В меню «Звук» выберите готовую настройку или отрегулируйте частоты, громкость и баланс. Плеер запомнит их для этого плейлиста. Там же можно отключить движение.',
   'Откройте «Плейлисты» → «Новый плейлист». Введите название, выберите файлы и нажмите «Создать». Для переключения нажмите на нужный список. Карандаш рядом с названием открывает переименование и удаление.',
-  'Кнопка «+» рядом с закладками добавляет файлы в конец открытого списка. Каждая новая подборка сортируется по именам файлов.',
+  'Кнопка «+» рядом с закладками добавляет файлы в конец открытого списка. Нажмите «−» у трека или главы, чтобы убрать запись из плейлиста. Файл на устройстве сохранится.',
   'Нажмите «Вперемешку», чтобы слушать треки или главы в случайном порядке. Когда прозвучит весь список, плеер перемешает его заново и продолжит без остановки. Нажмите ещё раз, чтобы вернуться к обычному порядку.',
   '«Повтор» зацикливает текущий трек или главу. Если обе кнопки золотые, выключите «Повтор», чтобы продолжить в случайном порядке.',
   'У каждого списка свои закладки, скорость и место прослушивания. Кнопки «15» перематывают запись. Нажмите «Закладка», чтобы сохранить момент и добавить заметку.',
@@ -83,7 +86,7 @@ if ('serviceWorker' in navigator) {
   }).catch(() => null);
 }
 
-const store = new PlaylistStore(namespace);
+let store;
 const temporary = new Map();
 const modes = new Map();
 let playlists = [], editing = null, busy = false;
@@ -118,6 +121,9 @@ function refreshHint() {
   $('save').hidden = !remote();
 }
 function clearBook() {
+  preview.clear();
+  cover.setTrack(null);
+  $('mini').hidden = true;
   storePosition();
   if (book) modes.set(key, {shuffle, repeatOne});
   ready = false;
@@ -172,7 +178,7 @@ function listStatus(text) {
 async function libraryAction(action, progress = '') {
   if (busy) return;
   busy = true;
-  const controls = ['lists','pick','choose','original','forget','saveList','deleteList','cancelList','closeLists','selectFiles','listName'];
+  const controls = ['lists','pick','choose','fillList','original','forget','saveList','deleteList','cancelList','closeLists','selectFiles','listName'];
   for (const id of controls) $(id).disabled = true;
   if (progress) listStatus(progress);
   try {
@@ -213,15 +219,20 @@ async function readTracks(files, list, offset = 0) {
   for (const [i, file] of files.entries()) {
     const mp4 = /\.m4[ab]$/i.test(file.name);
     // Preserve the old one-row-per-file layout for existing multi-file lists.
-    const legacyRow = list.originalCount > 1 && offset + i < list.originalCount;
+    const fileIndex = offset + i;
+    const legacyRow = (list.originalCount > 1 || list.keepFlat) && fileIndex < list.originalCount;
     const chapters = mp4 && !legacyRow ? await window.readM4bChapters(file).catch(() => []) : [];
     const src = URL.createObjectURL(mp4 ? file.slice(0, file.size, 'audio/mp4') : file);
     const fileTitle = stem(file).replace(/^\d+\s*[-–—.]\s*/, '') || stem(file);
-    if (!chapters.length) tracks.push({src, title:fileTitle, start:0});
-    chapters.forEach(({start,title}, j) => tracks.push({
-      src, start, fileTitle, chapter:j+1, title:title.replace(/^\d+\s*[-–—.]\s*/, '') || 'Глава ' + (j+1),
-      seconds:chapters[j+1] ? chapters[j+1].start - start : 0
-    }));
+    if (!chapters.length) tracks.push({src, fileIndex, title:fileTitle, start:0});
+    chapters.forEach(({start,title}, j) => {
+      if (list.skipped?.[fileIndex]?.includes(j+1)) return;
+      const end = chapters[j+1]?.start;
+      tracks.push({
+        src, fileIndex, start, end, fileTitle, chapter:j+1, title:title.replace(/^\d+\s*[-–—.]\s*/, '') || 'Глава ' + (j+1),
+        seconds:end ? end - start : 0
+      });
+    });
   }
   return tracks;
 }
@@ -276,7 +287,8 @@ async function appendFiles(files) {
     mix(shuffle.queue);
   }
   renderTracks();
-  paintTrack(current);
+  if (current < 0) selectTrack(0);
+  else paintTrack(current);
   renderMarks();
   displayMarks(false);
   message('В плейлисте теперь ' + fileCount(next.count) + '.');
@@ -288,9 +300,10 @@ async function renameList(list, name) {
   if (book?.list?.id === list.id) {
     book.list = next;
     $('book').textContent = book.title = name;
+    $('mixFor').textContent = name;
     document.title = name + ' · Akronikl';
     renderTracks();
-    paintTrack(current);
+    if (track()) paintTrack(current);
     renderMarks();
   }
   renderLists();
@@ -304,7 +317,7 @@ function confirmRemoval(list) {
     if (active) clearBook();
     modes.delete(list.key);
     try {
-      for (const type of ['time:', 'marks:', 'rate:']) localStorage.removeItem(prefix + type + list.key);
+      for (const type of ['time:', 'marks:', 'rate:', 'sound:']) localStorage.removeItem(prefix + type + list.key);
       if (get('activeList')===list.id) localStorage.removeItem(prefix + 'activeList');
     } catch {}
     message();
@@ -315,6 +328,91 @@ function confirmRemoval(list) {
     } else if ($('playlists').open) renderLists();
     refreshHint();
   }));
+}
+function confirmTrackRemoval(t) {
+  if (busy || !book?.list) return;
+  const index = book.tracks.indexOf(t);
+  const kind = t.chapter ? 'главу' : 'трек';
+  let text = '«' + trackTitle(t) + '» исчезнет только из плейлиста «' + book.title + '». Файл на устройстве останется.';
+  if (marks.some(m => m.index === index)) text += '\n\nЗакладки этой записи будут удалены.';
+  if (rows.length === 1) text += '\n\nПустой плейлист сохранится.';
+  dialog('Убрать ' + kind + '?', text, 'Убрать', () => libraryAction(() => removeTrack(t)));
+}
+async function removeTrack(t) {
+  const index = book.tracks.indexOf(t);
+  if (index < 0 || !book.list) return;
+  const list = book.list, file = t.fileIndex;
+  const next = {...list, parts:list.parts.slice(), revision:list.revision+1, skipped:{...list.skipped}};
+  const keepFile = book.tracks.some(other => other !== t && other.fileIndex === file);
+  if (keepFile) {
+    // A chapter shares its audio file with the other chapters.
+    next.skipped[file] = [...(next.skipped[file] || []), t.chapter];
+  } else {
+    next.count--;
+    if (file < list.originalCount) {
+      next.keepFlat = list.keepFlat || list.originalCount > 1;
+      next.originalCount--;
+    }
+    next.skipped = {};
+    for (const [i, omitted] of Object.entries(list.skipped || {})) {
+      if (+i !== file) next.skipped[i > file ? i-1 : i] = omitted;
+    }
+  }
+  if (!volatile) await store.write(list, next, null, keepFile ? undefined : file);
+  const active = index === current;
+  const wasPlaying = !audio.paused;
+  const remap = i => i > index ? i-1 : i;
+  const keep = i => i !== index;
+  clearTimeout(chapterTimer);
+  if (active) {
+    ready = false;
+    changing = false;
+    preview.clear();
+    audio.pause();
+  }
+  playlists[playlists.indexOf(list)] = book.list = next;
+  book.tracks.splice(index,1);
+  if (!keepFile) {
+    localFiles.splice(file,1);
+    if (volatile) temporary.set(list.id,localFiles);
+    book.tracks.forEach(item=>{ if (item.fileIndex > file) item.fileIndex--; });
+    objectUrls = objectUrls.filter(url=>url!==t.src);
+    URL.revokeObjectURL(t.src);
+  }
+  book.continuous = book.tracks.every(item=>item.chapter);
+  marks = marks.filter(m=>keep(m.index)).map(m=>({...m,index:remap(m.index)}));
+  set('marks:' + key, marks);
+  renderTracks();
+  renderMarks();
+  if (shuffle) {
+    shuffle.queue = shuffle.queue.filter(keep).map(remap);
+    shuffle.history = shuffle.history.filter(keep).map(remap).slice(-rows.length);
+  }
+  if (rows.length < 2) setShuffle(false);
+  if (!rows.length) {
+    $('mini').hidden = true;
+    cover.setTrack(null);
+    current = -1;
+    pendingSeek = null;
+    setRepeat(false);
+    audio.removeAttribute('src');
+    audio.load();
+    if ('mediaSession' in navigator) navigator.mediaSession.metadata = null;
+    set('time:' + key,[0,0]);
+  } else if (active) {
+    let target = index % rows.length;
+    if (shuffle) {
+      if (!shuffle.queue.length) shuffle.queue = mix(rows.map((_,i)=>i));
+      target = shuffle.queue.pop();
+    }
+    set('time:' + key,[target,0]);
+    selectTrack(target,0,wasPlaying);
+  } else {
+    paintTrack(remap(current));
+    storePosition();
+    syncContinuous();
+  }
+  message(t.chapter ? 'Глава убрана из плейлиста.' : 'Трек убран из плейлиста.');
 }
 function icon(id) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -372,54 +470,57 @@ function editList(list = null) {
   $('listName').focus();
   $('listName').select();
 }
-$('lists').onclick = showLists;
-$('closeLists').onclick = () => $('playlists').close();
-$('playlists').oncancel = e => { if (busy) e.preventDefault(); };
-$('playlists').onclose = () => { $('listFiles').value = ''; editing = null; };
-$('newList').onclick = () => editList();
-$('cancelList').onclick = () => { renderLists(); $('newList').focus(); };
-$('deleteList').onclick = () => confirmRemoval(editing);
-$('selectFiles').onclick = () => $('listFiles').click();
-$('listFiles').accept = $('appendFiles').accept = $('files').accept;
-$('listFiles').onchange = () => {
-  const files = audioFiles($('listFiles'));
-  $('selection').textContent = files.length===1 ? files[0].name : fileCount(files.length);
-  listMessage(files.length ? '' : 'Выберите аудиофайлы.');
-};
-$('listEditor').onsubmit = e => {
-  e.preventDefault();
-  const name = $('listName').value.trim();
-  if (!name) return listMessage('Введите название плейлиста.');
-  if (playlists.some(list=>list!==editing && sameName(list.name,name))) return listMessage('Такой плейлист уже есть. Введите другое название.');
-  if (editing) return libraryAction(() => renameList(editing, name), 'Сохраняем название…');
-  const files = audioFiles($('listFiles'));
-  if (!files.length) return listMessage('Выберите хотя бы один аудиофайл.');
-  libraryAction(() => createList(files, name), 'Сохраняем плейлист на устройстве…');
-};
-$('pick').onclick = () => $('files').click();
-$('choose').onclick = () => $(remote() ? 'files' : 'appendFiles').click();
-$('files').onchange = $('appendFiles').onchange = e => {
-  const files = audioFiles(e.target);
-  e.target.value = '';
-  if (!files.length) return message('Выберите звуковой файл.');
-  const append = e.target === $('appendFiles');
-  libraryAction(() => append ? appendFiles(files) : createList(files), 'Сохраняем аудио на устройстве…');
-};
-$('original').onclick = () => {
-  if (remote()) showLists();
-  else { clearBook(); show(published); }
-};
-$('forget').onclick = () => {
-  if (!remote()) return confirmRemoval(book.list);
-  dialog('Удалить загрузку?', 'Будет удалена только копия из плеера. Закладки сохранятся.', 'Удалить', async () => {
-    try {
-      const cache = await caches.open(AUDIO);
-      await Promise.all(published.tracks.map(t => cache.delete(t.src)));
-      await downloadState();
-      message();
-    } catch { message('Не удалось удалить локальную копию.'); }
-  });
-};
+function bindLists() {
+  $('lists').onclick = showLists;
+  $('closeLists').onclick = () => $('playlists').close();
+  $('playlists').oncancel = e => { if (busy) e.preventDefault(); };
+  $('playlists').onclose = () => { $('listFiles').value = ''; editing = null; };
+  $('newList').onclick = () => editList();
+  $('cancelList').onclick = () => { renderLists(); $('newList').focus(); };
+  $('deleteList').onclick = () => confirmRemoval(editing);
+  $('selectFiles').onclick = () => $('listFiles').click();
+  $('listFiles').accept = $('appendFiles').accept = $('files').accept;
+  $('listFiles').onchange = () => {
+    const files = audioFiles($('listFiles'));
+    $('selection').textContent = files.length===1 ? files[0].name : fileCount(files.length);
+    listMessage(files.length ? '' : 'Выберите аудиофайлы.');
+  };
+  $('listEditor').onsubmit = e => {
+    e.preventDefault();
+    const name = $('listName').value.trim();
+    if (!name) return listMessage('Введите название плейлиста.');
+    if (playlists.some(list=>list!==editing && sameName(list.name,name))) return listMessage('Такой плейлист уже есть. Введите другое название.');
+    if (editing) return libraryAction(() => renameList(editing, name), 'Сохраняем название…');
+    const files = audioFiles($('listFiles'));
+    if (!files.length) return listMessage('Выберите хотя бы один аудиофайл.');
+    libraryAction(() => createList(files, name), 'Сохраняем плейлист на устройстве…');
+  };
+  $('pick').onclick = () => $('files').click();
+  $('fillList').onclick = () => $('appendFiles').click();
+  $('choose').onclick = () => $(remote() ? 'files' : 'appendFiles').click();
+  $('files').onchange = $('appendFiles').onchange = e => {
+    const files = audioFiles(e.target);
+    e.target.value = '';
+    if (!files.length) return message('Выберите звуковой файл.');
+    const append = e.target === $('appendFiles');
+    libraryAction(() => append ? appendFiles(files) : createList(files), 'Сохраняем аудио на устройстве…');
+  };
+  $('original').onclick = () => {
+    if (remote()) showLists();
+    else { clearBook(); show(published); }
+  };
+  $('forget').onclick = () => {
+    if (!remote()) return confirmRemoval(book.list);
+    dialog('Удалить загрузку?', 'Будет удалена только копия из плеера. Закладки сохранятся.', 'Удалить', async () => {
+      try {
+        const cache = await caches.open(AUDIO);
+        await Promise.all(published.tracks.map(t => cache.delete(t.src)));
+        await downloadState();
+        message();
+      } catch { message('Не удалось удалить локальную копию.'); }
+    });
+  };
+}
 function show(source) {
   book = source;
   key = book.id || 'web:' + book.tracks.map(t => t.src).join('|');
@@ -430,6 +531,7 @@ function show(source) {
   $('author').textContent = book.artist;
   document.title = book.title + ' · Akronikl';
   $('book').textContent = book.title;
+  studio.load(key,book.title);
   $('rate').value = get('rate:' + key, remote() || book.list?.id === 'last' ? get('rate','1') : '1');
   renderTracks();
   marks = get('marks:' + key, []);
@@ -444,6 +546,10 @@ function show(source) {
   if (remote()) downloadState();
 }
 function renderTracks() {
+  const empty = !book.tracks.length;
+  $('deck').hidden = $('library').hidden = empty;
+  $('mix').hidden = empty;
+  $('noTracks').hidden = !empty;
   const chapters = hasChapters();
   $('listLabel').textContent = chapters ? 'Главы' : 'Треки';
   $('previous').setAttribute('aria-label', chapters ? 'Предыдущая глава' : 'Предыдущий трек');
@@ -454,7 +560,17 @@ function renderTracks() {
     const row = element('button', null, 'track');
     row.append(element('span', pad(i + 1), 'index'), element('span', trackTitle(t)), element('time', t.seconds ? pretty(Math.round(t.seconds)) : ''));
     row.onclick = () => chooseTrack(i);
-    $('tracks').append(row);
+    const line = element('div',null,'trackLine');
+    line.append(row);
+    if (!remote()) {
+      const remove = element('button',null,'removeTrack');
+      remove.title = 'Убрать из плейлиста';
+      remove.setAttribute('aria-label','Убрать из плейлиста «' + trackTitle(t) + '»');
+      remove.append(icon('minus'));
+      remove.onclick = () => confirmTrackRemoval(t);
+      line.append(remove);
+    }
+    $('tracks').append(line);
     return row;
   });
   $('chapters').querySelector('small').textContent = rows.length;
@@ -478,10 +594,12 @@ function setShuffle(enabled, previous) {
   updateNavigation();
   if (track()?.chapter && ready) syncContinuous();
 }
-$('shuffle').onclick = () => setShuffle(!shuffle);
+if ($('shuffle')) $('shuffle').onclick = () => setShuffle(!shuffle);
 function updateNavigation() {
-  $('previous').disabled = shuffle ? !shuffle.history.length : current === 0;
-  $('following').disabled = !shuffle && current === rows.length - 1;
+  $('previous').disabled = !rows.length || (shuffle ? !shuffle.history.length : current === 0);
+  $('following').disabled = !rows.length || (!shuffle && current === rows.length - 1);
+  $('miniPrevious').disabled = $('previous').disabled;
+  $('miniNext').disabled = $('following').disabled;
 }
 function previousTrack() {
   if (!shuffle) return selectTrack(current - 1, 0, true);
@@ -519,7 +637,7 @@ function selectTrack(i, offset = 0, play = false) {
   if (!t) return;
   ready = false;
   const same = audio.getAttribute('src') === t.src && !audio.error;
-  if (!same) { audio.pause(); audio.src = t.src; }
+  if (!same) { preview.clear(); audio.pause(); audio.src = t.src; }
   paintTrack(i);
   const target = (t.start || 0) + Math.max(0, offset);
   pendingSeek = same && audio.readyState >= 1 ? null : target;
@@ -530,10 +648,13 @@ function selectTrack(i, offset = 0, play = false) {
   if (play) startAudio();
 }
 function paintTrack(i) {
+  if (current >= 0 && current !== i) cover.change(i>current ? 1 : -1);
   current = i;
+  cover.setTrack(localFiles?.[track().fileIndex] || null);
+  $('miniTitle').textContent = trackTitle(track());
   audio.loop = repeatOne && !track().chapter;
   $('number').textContent = heading(i);
-  const showTitle = book.tracks.length > 1 || (book.list && book.title !== defaultListName(localFiles));
+  const showTitle = track().chapter || book.tracks.length > 1 || (book.list && book.title !== defaultListName(localFiles));
   $('title').textContent = showTitle ? trackTitle(track()) : '';
   updateNavigation();
   rows.forEach((row, index) => row.setAttribute('aria-current', String(index === i)));
@@ -553,7 +674,11 @@ function showTime(time) {
   seek.max = total || 1;
   seek.value = time;
   seek.setAttribute('aria-valuetext', pretty(time) + ' из ' + $('total').textContent);
-  seek.style.setProperty('--at', Math.min(100, time / (total || 1) * 100) + '%');
+  const ratio = Math.max(0,Math.min(1,time/(total||1)));
+  $('scrubTime').textContent = pretty(time);
+  seek.parentElement.style.setProperty('--at',ratio*100+'%');
+  $('mini').style.setProperty('--at',ratio*100+'%');
+  preview.draw(ratio);
 }
 function setRepeat(enabled) {
   repeatOne = enabled;
@@ -564,14 +689,13 @@ function setRepeat(enabled) {
   clearTimeout(chapterTimer);
   if (enabled || shuffle) syncContinuous();
 }
-$('repeat').onclick = () => setRepeat(!repeatOne);
+if ($('repeat')) $('repeat').onclick = () => setRepeat(!repeatOne);
 function syncContinuous() {
   clearTimeout(chapterTimer);
   if (!track()?.chapter || !ready || changing) return;
   // Chapters in an M4B share a source. Check the boundary between timeupdate events.
-  if (repeatOne || shuffle) {
-    const next = book.tracks[current + 1];
-    const remaining = next?.src === track().src ? (next.start - audio.currentTime) / audio.playbackRate : Infinity;
+  if (repeatOne || shuffle || book.list?.skipped?.[track().fileIndex]) {
+    const remaining = track().end ? (track().end - audio.currentTime) / audio.playbackRate : Infinity;
     if (remaining <= 0 && !repeatOne) {
       if (!audio.ended) finishTrack(!audio.paused);
     } else if (remaining <= 0 || audio.currentTime < track().start - 0.05) {
@@ -588,12 +712,13 @@ function syncContinuous() {
 }
 audio.onloadedmetadata = () => {
   if (!track()) return;
+  preview.load(!track().chapter && localFiles?.[track().fileIndex], audio.duration);
   if (pendingSeek !== null && Math.abs(audio.currentTime - pendingSeek) > 0.15) audio.currentTime = pendingSeek;
   pendingSeek = null;
   let n = current;
   while (book.tracks[n+1]?.src === track().src) n++;
   const t = book.tracks[n];
-  if (Number.isFinite(audio.duration) && (!t.seconds || !remote())) t.seconds = Math.max(0, audio.duration - t.start);
+  if (!t.end && Number.isFinite(audio.duration) && (!t.seconds || !remote())) t.seconds = Math.max(0, audio.duration - t.start);
   if (t.seconds) rows[n].lastChild.textContent = pretty(Math.round(t.seconds));
   ready = true;
   audio.playbackRate = +$('rate').value;
@@ -610,13 +735,16 @@ function finishTrack(play) {
   if (!track()) return;
   if (repeatOne) return selectTrack(current, 0, play);
   if (shuffle || current + 1 < rows.length) return nextTrack(play);
+  audio.pause();
   selectTrack(0, 0, false);
   message(hasChapters() ? 'Книга прослушана.' : 'Воспроизведение завершено.');
 }
 audio.onended = () => finishTrack(true);
 function playing() {
-  $('play').firstChild.firstChild.setAttribute('href', audio.paused ? '#triangle' : '#pause');
-  $('play').setAttribute('aria-label', audio.paused ? 'Воспроизвести' : 'Пауза');
+  for (const id of ['play','miniPlay']) {
+    $(id).querySelector('use').setAttribute('href', audio.paused ? '#triangle' : '#pause');
+    $(id).setAttribute('aria-label', audio.paused ? 'Воспроизвести' : 'Пауза');
+  }
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = audio.paused ? 'paused' : 'playing';
 }
 audio.onplay = playing;
@@ -628,7 +756,9 @@ audio.onerror = () => {
     'Браузер не смог воспроизвести этот файл. Попробуйте MP3 или WAV.');
 };
 async function startAudio() {
+  if (!track()) return;
   if (audio.error && track()) { selectTrack(current, position(), false); }
+  studio.activate(cover.liveSpectrum);
   try { await audio.play(); if (!saving && ready) message(); }
   catch (e) { if (e.name !== 'AbortError' && !audio.error) message('Нажмите кнопку воспроизведения ещё раз.'); }
 }
@@ -654,7 +784,7 @@ $('rate').onchange = e => {
 document.addEventListener('visibilitychange', storePosition);
 window.addEventListener('pagehide', storePosition);
 document.addEventListener('keydown', e => {
-  if (!book || $('modal').open || $('playlists').open || e.target.closest('input,select,button,textarea') || e.metaKey || e.altKey || e.ctrlKey) return;
+  if (!track() || document.querySelector('dialog[open]') || e.target.closest('input,select,button,textarea') || e.metaKey || e.altKey || e.ctrlKey) return;
   const button = {Space:'play', ArrowLeft:'back', ArrowRight:'forward'}[e.code];
   if (button) { e.preventDefault(); $(button).click(); }
 });
@@ -771,4 +901,38 @@ async function init() {
     show(catalog);
   }
 }
-libraryAction(init);
+let studio, cover, preview;
+function boot() {
+  // A service worker can change between navigation and loading scripts.
+  // Retry a mismatched shell once, before opening a playlist or playing audio.
+  const retryKey = prefix + 'shell-retry';
+  if (!$('mixer') || typeof PlayerSound !== 'function' || typeof LivingCover !== 'function' ||
+      typeof Vinyl !== 'function' || typeof PlaylistStore !== 'function') {
+    try {
+      if (!sessionStorage.getItem(retryKey)) {
+        sessionStorage.setItem(retryKey,'1');
+        message('Обновляем плеер…');
+        setTimeout(()=>location.reload(),450);
+        return;
+      }
+    } catch {}
+    message('Обновление загрузилось не полностью. Подключитесь к интернету и откройте плеер ещё раз.');
+    return;
+  }
+  try { sessionStorage.removeItem(retryKey); } catch {}
+  store = new PlaylistStore(namespace);
+  bindLists();
+  studio = new PlayerSound(audio,get,set);
+  cover = new LivingCover(audio,studio,get,set);
+  preview = new SeekPreview();
+  new IntersectionObserver(([entry])=>{
+    const above = !entry.isIntersecting && entry.boundingClientRect.bottom <= 0;
+    $('mini').hidden = !above || !track() || $('deck').hidden;
+  }).observe(document.querySelector('.transport'));
+  $('returnToPlayer').onclick = () => $('player').scrollIntoView({block:'center',behavior:cover.reduced.matches || !cover.motion ? 'instant' : 'smooth'});
+  $('miniPrevious').onclick = () => $('previous').click();
+  $('miniNext').onclick = () => $('following').click();
+  $('miniPlay').onclick = () => $('play').click();
+  libraryAction(init);
+}
+boot();

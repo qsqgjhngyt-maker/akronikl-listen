@@ -67,6 +67,12 @@ nav{gap:24px;border-bottom:1px solid var(--line)}
 .tab small{font-size:13px}
 .tab[aria-pressed=true]{color:var(--gold);border-color:currentColor}
 #choose{margin-left:auto;color:var(--muted);min-width:44px}
+#noTracks p{margin-block:18px}
+.trackLine{display:flex;align-items:center;border-bottom:1px solid #ffffff14}
+.trackLine .track{min-width:0;flex:1;border:0}
+.removeTrack{flex:none;min-width:44px;color:var(--muted);border-radius:50%}
+.removeTrack svg{width:18px;height:18px}
+.removeTrack:hover:enabled{color:#ffb6a7;background:#ffb6a710}
 .track,.mark{width:100%;padding:17px 12px;gap:18px;justify-content:flex-start;text-align:left;font-size:17px;border-bottom:1px solid #ffffff14;overflow-wrap:anywhere}
 .track[aria-current=true]{color:var(--gold);background:linear-gradient(90deg,#edbe8014,transparent)}
 .track .index{color:var(--muted);width:25px;font-size:14px;flex:none;letter-spacing:.05em}

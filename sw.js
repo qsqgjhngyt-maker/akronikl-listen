@@ -1,17 +1,21 @@
 'use strict';
 
 // Change this key when publishing a new set of app files.
-const SHELL_VERSION = 'f213f5d9f63209';
+const SHELL_VERSION = '8e6574ffca7acf';
 const SCOPE = self.registration.scope;
 const SHELL_PREFIX = 'akronikl-shell:' + encodeURIComponent(SCOPE) + ':';
 const SHELL = SHELL_PREFIX + SHELL_VERSION;
 const AUDIO = 'akronikl-audio-v1';
 const files = [
-  './', 'index.html', 'app.js', 'playlist-store.js', 'm4b.js', 'app.css', 'manifest.webmanifest',
+  './', 'index.html', 'app.js', 'playlist-store.js', 'm4b.js', 'app.css', 'studio.css',
+  'sound.js', 'sleeve.js', 'scenes.js', 'manifest.webmanifest',
   'icon-192.png', 'icon-512.png', 'cover.svg', 'library.json', 'apple-touch-icon.png'
 ];
 const assets = new Map(files.map(file => {
   const url = new URL(file, SCOPE);
+  // Use one release URL for the HTML, scripts and styles during installation.
+  // The public URLs and stored playlist keys stay unchanged.
+  url.searchParams.set('build', SHELL_VERSION);
   return [url.pathname, url.href];
 }));
 const media = new URL('media/', SCOPE).href;

@@ -13,8 +13,12 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="studio.css">
 <script defer src="m4b.js"></script>
 <script defer src="playlist-store.js"></script>
+<script defer src="sound.js"></script>
+<script defer src="sleeve.js"></script>
+<script defer src="scenes.js"></script>
 <script defer src="app.js"></script>
 </head>
 <body>
@@ -24,6 +28,10 @@
 <symbol id="folder" viewBox="0 0 24 24"><path d="M2 17V5h8l2 3h8v3M2 19l3-8h17l-3 8Z"/></symbol>
 <symbol id="playlist-icon" viewBox="0 0 24 24"><path d="M3 5h12M3 10h9M3 15h5M17 17V8l4-1"/><ellipse cx="14" cy="18" rx="3" ry="2.5"/></symbol>
 <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+<symbol id="minus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></symbol>
+<symbol id="sliders" viewBox="0 0 24 24"><path d="M5 3v8m0 5v5M12 3v2m0 5v11m7-18v10m0 5v3"/><circle cx="5" cy="13.5" r="2.5"/><circle cx="12" cy="7.5" r="2.5"/><circle cx="19" cy="15.5" r="2.5"/></symbol>
+<symbol id="up" viewBox="0 0 24 24"><path d="m5 15 7-7 7 7"/></symbol>
+<symbol id="speaker" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zm13 0q3 3 0 6m3-9q6 6 0 12"/></symbol>
 <symbol id="edit" viewBox="0 0 24 24"><path d="M4 16 16.5 3.5a2.8 2.8 0 0 1 4 4L8 20l-5 1Z M14 6l4 4"/></symbol>
 <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
 <symbol id="pin" viewBox="0 0 24 24"><path d="M5 21V3h14v18l-7-5Z"/></symbol>
@@ -45,7 +53,11 @@
 <input hidden type="file" id="appendFiles" multiple>
 <audio id="sound" preload="metadata"></audio>
 <section class="hero">
-<div class="art"><img src="cover.svg" alt="Закат над рекой и огни радиовышки"></div>
+<button class="art" id="artwork" type="button" title="Сменить обложку" aria-label="Сменить обложку">
+<img src="cover.svg" alt="">
+<canvas id="scene" width="640" height="640" aria-hidden="true"></canvas>
+<span class="sceneBar" aria-hidden="true"><span id="sceneName">Закат</span><span class="dots"><i></i><i></i><i></i><i></i></span></span>
+</button>
 <div class="content">
 <div id="empty">
 <div class="eyebrow">Личный аудиоплеер</div>
@@ -55,11 +67,18 @@
 <small>MP3 · M4B · M4A · WAV</small>
 </div>
 <div id="player" hidden>
-<div class="eyebrow" id="author"></div>
+<div class="deckHead">
+<div class="eyebrow"><span class="meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span id="author"></span></div>
+<button id="mix" aria-haspopup="dialog" aria-controls="mixer"><svg aria-hidden="true"><use href="#sliders"/></svg>Звук<span id="mixName" hidden></span></button>
+</div>
 <h1 id="book"></h1>
+<div id="noTracks" hidden><p>В этом плейлисте пока нет треков.</p><button id="fillList" class="accent"><svg><use href="#plus"/></svg>Добавить файлы</button></div>
+<div id="deck">
 <div id="caption"><span id="number"></span><span id="title"></span></div>
 <label class="scrub">
+<canvas id="wave" width="1040" height="88" hidden aria-hidden="true"></canvas>
 <input type="range" id="seek" min="0" max="100" step=".1" value="0" aria-label="Время в главе">
+<output id="scrubTime" aria-hidden="true"></output>
 <span><time id="now">00:00</time><time id="total">00:00</time></span>
 </label>
 <div class="transport">
@@ -78,6 +97,7 @@
 </div>
 </div>
 </div>
+</div>
 </section>
 <div id="status" role="status" hidden></div>
 <section id="library" hidden>
@@ -93,8 +113,36 @@
 <button id="original" hidden>Книга автора</button><button id="forget" hidden>Убрать с устройства</button>
 <button id="help">Как пользоваться</button>
 </footer>
+<div id="mini" hidden>
+<button id="returnToPlayer" title="Вернуться к плееру"><svg aria-hidden="true"><use href="#up"/></svg><span id="miniTitle"></span></button>
+<button id="miniPrevious" aria-label="Предыдущий трек"><svg class="flip"><use href="#next"/></svg></button>
+<button id="miniPlay" class="accent" aria-label="Воспроизвести"><svg><use href="#triangle"/></svg></button>
+<button id="miniNext" aria-label="Следующий трек"><svg><use href="#next"/></svg></button>
+</div>
 <noscript>Для прослушивания включите JavaScript в браузере.</noscript>
 </main>
+<dialog id="mixer" aria-labelledby="soundHeading">
+<button class="close" id="closeMix" aria-label="Закрыть">×</button>
+<h2 id="soundHeading">Звук</h2>
+<div class="mixFor" id="mixFor"></div>
+<div id="mixWarning" role="status" hidden></div>
+<div class="eqHeader">
+<span>Эквалайзер</span>
+<button id="eqPower" aria-label="Эквалайзер" role="switch" aria-checked="true"><span></span></button>
+</div>
+<div id="presets" role="group" aria-label="Настройки эквалайзера"></div>
+<div class="eqRack">
+<svg class="response" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+<defs><linearGradient id="fillEq" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#fcc583" stop-opacity=".24"/><stop offset="1" stop-color="#fcc583" stop-opacity="0"/></linearGradient></defs>
+<path id="eqFill" fill="url(#fillEq)" stroke="none"/><path id="eqCurve" stroke="#f5c486" stroke-width="2" vector-effect="non-scaling-stroke"/>
+</svg>
+<div id="bands"></div>
+</div>
+<label class="mixRow"><svg aria-hidden="true"><use href="#speaker"/></svg>Громкость<input type="range" id="volume" aria-label="Громкость" min="0" max="100" value="100"><output id="level"></output></label>
+<label class="mixRow" id="panRow"><span class="panIcon" aria-hidden="true">◐</span>Баланс<input type="range" id="pan" aria-label="Баланс" min="-100" max="100" value="0"><output id="stereo"></output></label>
+<div class="motionRow"><span>Живая обложка</span><button id="motion" aria-label="Живая обложка" role="switch" aria-checked="true"><span></span></button></div>
+<div class="mixActions"><button id="resetMix">Сбросить звук</button><button class="accent" id="doneMix">Готово</button></div>
+</dialog>
 <dialog id="playlists" aria-labelledby="listsHeading">
 <button class="close" id="closeLists" aria-label="Закрыть">×</button>
 <h2 id="listsHeading">Плейлисты</h2>

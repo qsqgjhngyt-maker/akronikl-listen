@@ -157,6 +157,16 @@
     return result;
   }
 
+  window.readMp4Artwork = async file => {
+    const moov = await movie(file);
+    const meta = child(child(moov,'udta'),'meta') || child(moov,'meta');
+    if (!meta || meta.byteLength < 12) return;
+    // The FullBox version/flags precede the iTunes metadata atoms.
+    const items = child(new DataView(meta.buffer,meta.byteOffset+4,meta.byteLength-4),'ilst');
+    const data = child(child(items,'covr'),'data');
+    if (data && data.byteLength > 8) return new Uint8Array(data.buffer,data.byteOffset+8,data.byteLength-8);
+  };
+
   window.readM4bChapters = async file => {
     let list = [];
     try {

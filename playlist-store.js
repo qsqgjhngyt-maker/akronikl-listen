@@ -44,7 +44,7 @@ class PlaylistStore {
     return parts.flat();
   }
   // Commit metadata and audio together. Reject stale edits from another tab.
-  write(previous, next, files) {
+  write(previous, next, files, removeIndex) {
     const key = 'list:' + (previous || next).id;
     return this.run('readwrite', table => {
       if (!previous) {
@@ -58,7 +58,28 @@ class PlaylistStore {
           table.transaction.abort();
           return;
         }
-        if (next) {
+        if (next && removeIndex !== undefined) {
+          // Only edit the affected batch in the browser's private storage.
+          // No path or write handle to the user's original file is involved.
+          const trim = (part, index) => {
+            const name = previous.parts[part];
+            if (!name) return table.transaction.abort();
+            const read = table.get(name);
+            read.onsuccess = () => {
+              const batch = read.result;
+              if (!batch?.length) return table.transaction.abort();
+              if (index >= batch.length) return trim(part + 1, index - batch.length);
+              batch.splice(index, 1);
+              if (batch.length) table.put(batch, name);
+              else {
+                table.delete(name);
+                next.parts.splice(part, 1);
+              }
+              table.put(next, key);
+            };
+          };
+          trim(0, removeIndex);
+        } else if (next) {
           if (files) table.add(files, next.parts[next.parts.length - 1]);
           table.put(next, key);
         } else {

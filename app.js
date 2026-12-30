@@ -66,6 +66,8 @@ $('install').onclick = async () => {
   dialog('Установить плеер', instructions);
 };
 $('help').onclick = () => dialog('Как слушать', [
+  'Кнопка с четырьмя уголками разворачивает обложку на весь экран. Коснитесь картинки, чтобы показать или скрыть кнопки. Сверху можно сменить сцену, открыть звук или свернуть плеер. Чтобы выйти, можно также провести вниз.',
+  'При воспроизведении на весь экран плеер старается не давать экрану гаснуть. Чтобы сэкономить заряд, сверните обложку. Если браузер оставляет адресную строку, откройте плеер с домашнего экрана.',
   'Коснитесь обложки, чтобы сменить сцену. Проведите по ней влево или вправо, чтобы перейти к другой записи. «Спектр» реагирует на звук, а «Винил» показывает обложку из файла, если она есть.',
   'Потяните ползунок по звуковой волне или шкале времени, чтобы перемотать запись. Пролистайте длинный список вниз — внизу останутся кнопки плеера. Нажмите на название трека, чтобы вернуться наверх.',
   'В меню «Звук» выберите готовую настройку или отрегулируйте частоты, громкость и баланс. Плеер запомнит их для этого плейлиста. Там же можно отключить движение.',
@@ -656,6 +658,7 @@ function paintTrack(i) {
   $('number').textContent = heading(i);
   const showTitle = track().chapter || book.tracks.length > 1 || (book.list && book.title !== defaultListName(localFiles));
   $('title').textContent = showTitle ? trackTitle(track()) : '';
+  cinema.sync();
   updateNavigation();
   rows.forEach((row, index) => row.setAttribute('aria-current', String(index === i)));
   if ('mediaSession' in navigator && window.MediaMetadata) {
@@ -901,12 +904,13 @@ async function init() {
     show(catalog);
   }
 }
-let studio, cover, preview;
+let studio, cover, preview, cinema;
 function boot() {
   // A service worker can change between navigation and loading scripts.
   // Retry a mismatched shell once, before opening a playlist or playing audio.
   const retryKey = prefix + 'shell-retry';
-  if (!$('mixer') || typeof PlayerSound !== 'function' || typeof LivingCover !== 'function' ||
+  if (!$('cinema') || typeof CinemaMode !== 'function' || typeof LightField !== 'function' ||
+      !$('mixer') || typeof PlayerSound !== 'function' || typeof LivingCover !== 'function' ||
       typeof Vinyl !== 'function' || typeof PlaylistStore !== 'function') {
     try {
       if (!sessionStorage.getItem(retryKey)) {
@@ -924,6 +928,7 @@ function boot() {
   bindLists();
   studio = new PlayerSound(audio,get,set);
   cover = new LivingCover(audio,studio,get,set);
+  cinema = new CinemaMode(cover,audio,track);
   preview = new SeekPreview();
   new IntersectionObserver(([entry])=>{
     const above = !entry.isIntersecting && entry.boundingClientRect.bottom <= 0;
